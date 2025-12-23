@@ -1,0 +1,46 @@
+services:
+  # Frontend Next.js
+  frontend:
+    build: ./frontend
+    ports:
+      - "4000:4000"
+
+  # Backend FastAPI
+  backend:
+    build: ./backend
+    ports:
+      - "9000:9000"
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+
+  # Service de synchronisation JEB (une seule fois au lancement)
+  sync:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    command: python /app/fetch_jeb.py
+    volumes:
+      - ./backend/logs:/app/logs
+
+  # Base de données PostgreSQL
+  db:
+    image: postgres:15
+    env_file:
+      - .env
+    ports:
+      - "5431:5432"
+    volumes:
+      - ./db_jeb_postgresql.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./init-db.sh:/docker-entrypoint-initdb.d/00-init.sh
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d myapp"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
